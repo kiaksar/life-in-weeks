@@ -51,7 +51,7 @@ export function lifeStats(birth: ISODate, today: ISODate, lifespan: number) {
 /** Calendar used to populate and parse a date input, including unsupported Jalali dates. */
 export function resolveDateInputCalendar(date: ISODate, preferred: Calendar): Calendar {
   const d = Temporal.PlainDate.from(date)
-  if (preferred === 'jalali') { try { toJalaali(d.year, d.month, d.day) } catch { return 'gregorian' } }
+  if (preferred === 'jalali') { try { const j = toJalaali(d.year, d.month, d.day); if (parseDateInput(`${j.jy}/${j.jm}/${j.jd}`, 'jalali') !== date) return 'gregorian' } catch { return 'gregorian' } }
   return preferred
 }
 export function formatDate(date: ISODate, calendar: Calendar = 'jalali', language: Language = 'fa', options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' }): string {

@@ -36,12 +36,18 @@ it('handles early and out-of-range calendar dates safely', () => {
 })
 
 it('round trips editable dates using the displayed fallback calendar', () => {
-  for (const iso of ['0042-02-01', '2024-03-20', '9999-12-31']) {
+  for (const iso of ['0042-02-01', '0580-09-10', '2024-03-20', '9999-12-31']) {
     const calendar = resolveDateInputCalendar(iso, 'jalali')
     const { year, month, day } = dateParts(iso, calendar)
     expect(parseDateInput(`${year}/${month}/${day}`, calendar)).toBe(iso)
   }
   expect(resolveDateInputCalendar('0042-02-01', 'jalali')).toBe('gregorian')
+  expect(resolveDateInputCalendar('0580-09-10', 'jalali')).toBe('gregorian')
+  const earliest = parseDateInput('0/1/1', 'jalali')
+  expect(earliest).not.toBeNull()
+  expect(resolveDateInputCalendar(earliest!, 'jalali')).toBe('jalali')
+  const parts = dateParts(earliest!, 'jalali')
+  expect(parseDateInput(`${parts.year}/${parts.month}/${parts.day}`, 'jalali')).toBe(earliest)
   expect(resolveDateInputCalendar('2024-03-20', 'jalali')).toBe('jalali')
   expect(resolveDateInputCalendar('2024-03-20', 'gregorian')).toBe('gregorian')
 })
