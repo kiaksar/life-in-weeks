@@ -6,7 +6,7 @@ export type Language = 'fa' | 'en'
 export type ISODate = string
 export const normalizeDigits = (value: string) => value.replace(/[۰-۹٠-٩]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c) >= 0 ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c) : '٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
 export function validISO(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false
   try { return Temporal.PlainDate.from(value, { overflow: 'reject' }).toString() === value } catch { return false }
 }
 export function parseDateInput(value: string, calendar: Calendar): ISODate | null {
@@ -17,7 +17,8 @@ export function parseDateInput(value: string, calendar: Calendar): ISODate | nul
     if (calendar === 'jalali') {
       if (!isValidJalaaliDate(y, m, d)) return null
       const g = toGregorian(y, m, d)
-      return Temporal.PlainDate.from({ year: g.gy, month: g.gm, day: g.gd }, { overflow: 'reject' }).toString()
+      const result = Temporal.PlainDate.from({ year: g.gy, month: g.gm, day: g.gd }, { overflow: 'reject' }).toString()
+      return validISO(result) ? result : null
     }
     if (y < 1 || y > 9999) return null
     return Temporal.PlainDate.from({ year: y, month: m, day: d }, { overflow: 'reject' }).toString()
@@ -49,14 +50,19 @@ export function lifeStats(birth: ISODate, today: ISODate, lifespan: number) {
 }
 export function formatDate(date: ISODate, calendar: Calendar = 'jalali', language: Language = 'fa', options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' }): string {
   const d = Temporal.PlainDate.from(date)
-  return new Intl.DateTimeFormat(`${language === 'fa' ? 'fa-IR' : 'en-US'}-u-ca-${calendar === 'jalali' ? 'persian' : 'gregory'}`, { ...options, timeZone: 'UTC' }).format(new Date(Date.UTC(d.year, d.month - 1, d.day, 12)))
+  let displayCalendar = calendar
+  if (calendar === 'jalali') { try { toJalaali(d.year, d.month, d.day) } catch { displayCalendar = 'gregorian' } }
+  const instant = new Date(0)
+  instant.setUTCFullYear(d.year, d.month - 1, d.day)
+  instant.setUTCHours(12, 0, 0, 0)
+  return new Intl.DateTimeFormat(`${language === 'fa' ? 'fa-IR' : 'en-US'}-u-ca-${displayCalendar === 'jalali' ? 'persian' : 'gregory'}`, { ...options, timeZone: 'UTC' }).format(instant)
 }
 export function dateParts(date: ISODate, calendar: Calendar) {
   const d = Temporal.PlainDate.from(date)
-  if (calendar === 'gregorian') return { year: d.year, month: d.month, day: d.day }
-  const j = toJalaali(d.year, d.month, d.day)
-  return { year: j.jy, month: j.jm, day: j.jd }
+  if (calendar === 'jalali') { try { const j = toJalaali(d.year, d.month, d.day); return { year: j.jy, month: j.jm, day: j.jd } } catch { /* Use Gregorian parts outside the supported Jalali range. */ } }
+  return { year: d.year, month: d.month, day: d.day }
 }
+
 export function todayISO(now: Date = new Date()): ISODate { return `${now.getFullYear().toString().padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` }
 export function subscribeLocalDate(callback: (date: ISODate) => void, now: () => Date = () => new Date()): () => void {
   let timer: ReturnType<typeof setTimeout>

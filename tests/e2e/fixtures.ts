@@ -14,7 +14,12 @@ export const test = base.extend<{ cleanApp: Page }>({
       sessionStorage.clear()
       if (indexedDB.databases) {
         for (const db of await indexedDB.databases()) {
-          if (db.name) indexedDB.deleteDatabase(db.name)
+          if (db.name) await new Promise<void>((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(db.name!)
+            request.onsuccess = () => resolve()
+            request.onerror = () => reject(request.error)
+            request.onblocked = () => resolve()
+          })
         }
       }
     })
@@ -25,7 +30,7 @@ export const test = base.extend<{ cleanApp: Page }>({
 
 export async function finishPersianOnboarding(page: Page) {
   await expect(page.getByRole('heading', { name: 'نام و تصویر پروفایل' })).toBeVisible()
-  await page.getByLabel('نام').fill('آرمان')
+  await page.getByRole('textbox', { name: 'نام' }).fill('آرمان')
   await page.getByRole('button', { name: 'ادامه' }).click()
   // Birth date field is expected to accept Persian Jalali input.
   await page.getByLabel('تاریخ تولد').fill('۱۴۰۳/۰۱/۰۱')
@@ -33,6 +38,17 @@ export async function finishPersianOnboarding(page: Page) {
   await expect(page.getByLabel('طول عمر (سال)')).toHaveValue('90')
   await page.getByRole('button', { name: 'ساخت پروفایل' }).click()
   await expect(page.getByRole('heading', { name: 'هفته‌های زندگی' })).toBeVisible()
+}
+
+export async function createProfile(page: Page, name = 'آرمان') {
+  await expect(page.getByRole('heading', { name: 'نام و تصویر پروفایل' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'نام' }).fill(name)
+  await page.getByRole('button', { name: 'ادامه' }).click()
+  await page.getByRole('textbox', { name: 'تاریخ تولد' }).fill('۱۴۰۳/۰۱/۰۱')
+  await page.getByRole('button', { name: 'ادامه' }).click()
+  await expect(page.getByRole('textbox', { name: 'طول عمر (سال)' })).toHaveValue('90')
+  await page.getByRole('button', { name: 'ساخت پروفایل' }).click()
+  await expect(page).toHaveURL('/')
 }
 
 export async function goToFirstLifeDay(page: Page) {

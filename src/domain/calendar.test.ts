@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, completedAge, dateParts, daysBetween, lifeMonthDates, lifePosition, lifeStats, parseDateInput, validISO } from './calendar'
+import { addDays, completedAge, dateParts, daysBetween, formatDate, lifeMonthDates, lifePosition, lifeStats, parseDateInput, validISO } from './calendar'
 
 describe('civil calendar', () => {
   it('maps birth-anchored boundaries and horizon', () => {
@@ -23,4 +23,14 @@ describe('civil calendar', () => {
     expect(completedAge('2000-02-29', '2023-02-28')).toBe(22)
     expect(completedAge('2000-02-29', '2023-03-01')).toBe(23)
   })
+})
+
+it('handles early and out-of-range calendar dates safely', () => {
+  expect(formatDate('0042-02-01', 'gregorian', 'en')).toContain('42')
+  expect(formatDate('0042-02-01', 'gregorian', 'en')).not.toContain('1942')
+  expect(dateParts('9999-12-31', 'jalali')).toEqual({ year: 9999, month: 12, day: 31 })
+  expect(formatDate('9999-12-31', 'jalali', 'en')).toContain('9999')
+  expect(validISO('0000-01-01')).toBe(false)
+  expect(parseDateInput('0000-01-01', 'gregorian')).toBeNull()
+  expect(parseDateInput('9999/01/01', 'jalali')).toBeNull()
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { db, defaultSettings, deleteRoutine, deleteTask, getDayEntries, getProfileSettings, getSettings, saveRoutine, saveTask, setRoutineCompletion, subscribeData, toggleTask, type DayEntry, type Group, type Profile, type ProfileSettings, type Task, type Routine, type Occurrence, taskState, routineState } from '../../data/store'
+import { db, defaultSettings, deleteRoutine, deleteTask, getDayEntries, getProfileSettings, getSettings, saveRoutine, saveTask, setRoutineCompletion, subscribeData, toggleTask, type DayEntry, type Group, type Profile, type ProfileSettings, type Task, type Routine, type Occurrence, taskState, routineState, routineDueChildren } from '../../data/store'
 import { formatDate, lifeMonthDates, subscribeLocalDate, todayISO, weekday } from '../../domain/calendar'
 import { numberText } from '../../i18n'
 import { Button, Input, Modal } from '../../ui'
@@ -66,9 +66,9 @@ export function LifeMonthPage({ year, month }: { year: number; month: number }) 
         <Link className={styles.date} to={`/day/${date}`} aria-current={date === today ? 'date' : undefined} aria-label={dateLabel(date)}>{formatDate(date, settings.calendar, settings.language, { month: 'short', day: 'numeric' })}{date === today && <span> · {tr('امروز', 'Today')}</span>}</Link>
         <ul className={styles.entries}>{entries.slice(0, 5).map(entry => {
           const item = entry.kind === 'task' ? entry.task : entry.routine
-          const state = entry.kind === 'task' ? taskState(entry.task, data.tasks) : routineState(entry.routine, data.routines, data.occurrences.filter(o => o.date === date))
-          const children = entry.kind === 'task' ? data.tasks.filter(t => t.parentId === item.id) : data.routines.filter(r => r.parentId === item.id)
-          const done = entry.kind === 'task' ? children.filter(child => taskState(child as Task, data.tasks) === 'checked').length : children.filter(child => routineState(child as Routine, data.routines, data.occurrences.filter(o => o.date === date)) === 'checked').length
+          const state = entry.kind === 'task' ? taskState(entry.task, data.tasks) : routineState(entry.routine, data.routines, data.occurrences, date)
+          const children = entry.kind === 'task' ? data.tasks.filter(t => t.parentId === item.id) : routineDueChildren(entry.routine, data.routines, date)
+          const done = entry.kind === 'task' ? children.filter(child => taskState(child as Task, data.tasks) === 'checked').length : children.filter(child => routineState(child as Routine, data.routines, data.occurrences, date) === 'checked').length
           const groupName = entry.kind === 'task' ? data.groups.find(g => g.id === entry.task.groupId)?.name : undefined
           return <li key={`${entry.kind}:${item.id}`} className={styles.entry}><input type="checkbox" checked={state === 'checked'} ref={el => { if (el) el.indeterminate = state === 'mixed' }} aria-label={tr(`${entry.completed ? 'بازگرداندن به انجام‌نشده' : 'انجام شد'} ${item.title}`, `${entry.completed ? 'Mark incomplete' : 'Complete'} ${item.title}`)} onChange={() => { void (entry.kind === 'task' ? toggleTask(profile.id, item.id, state !== 'checked') : setRoutineCompletion(profile.id, item.id, date, state !== 'checked')) }} /><details><summary><span className={entry.completed ? styles.completed : ''}>{entry.time && <time>{entry.time} </time>}{item.title}</span></summary><div className={styles.detail}>{entry.kind === 'routine' ? tr('کار تکراری', 'Routine') : groupName || tr('کار', 'Task')}{children.length > 0 && ` · ${n(done)}/${n(children.length)} ${tr('زیرکار', 'subtasks')}`}<button type="button" onClick={() => setDeleting({ entry, date })} aria-label={tr(`${entry.kind === 'routine' ? 'حذف کار تکراری' : 'حذف کار'} ${item.title}`, `Delete ${entry.kind === 'routine' ? 'routine' : 'task'} ${item.title}`)}>{tr('حذف', 'Delete')}</button></div></details></li>
         })}</ul>

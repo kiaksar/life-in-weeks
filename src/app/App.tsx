@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { db, getProfileSettings, getSettings, subscribeData, type Profile, type Settings } from '../data/store'
-import { subscribeLocalDate, todayISO, validISO, weekAnchor } from '../domain/calendar'
+import { addDays, subscribeLocalDate, todayISO, validISO, weekAnchor } from '../domain/calendar'
 import { LifeGridPage, OnboardingPage } from '../features/grid'
 import { LifeMonthPage } from '../features/month'
 import { AgendaDayPage, AgendaWeekPage } from '../features/agenda'
@@ -25,6 +25,7 @@ function MonthRoute({ profile, language }: { profile: Profile; language: Setting
 function DateRoute({ week, language }: { week: boolean; language: Settings['language'] }) {
   const { date } = useParams()
   if (!date || !validISO(date)) return <Unavailable language={language} />
+  try { if (week && !validISO(addDays(date, 6))) return <Unavailable language={language} /> } catch { return <Unavailable language={language} /> }
   return week ? <AgendaWeekPage date={date} /> : <AgendaDayPage date={date} />
 }
 export function App() {

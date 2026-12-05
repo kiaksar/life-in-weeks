@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-`npm run build` creates the production build; `npm run preview` serves it locally. Run `npm run typecheck`, `npm run lint`, and `npm test` for checks. Browser tests use `npm run test:e2e`; install Chromium first with `npx playwright install chromium`.
+`npm run build` creates the production build; `npm run preview` serves it locally. Run `npm run typecheck`, `npm run lint`, and `npm test` for checks. Browser tests use `npm run test:e2e`; install Chromium first with `npx playwright install chromium`. If using a shared browser cache, set `PLAYWRIGHT_BROWSERS_PATH` to the same directory for both installation and test runs.
 
 ## Data, printing, and reminders
 

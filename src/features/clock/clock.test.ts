@@ -14,3 +14,37 @@ describe('anchored clock calculations', () => {
     expect(formatDuration(-100)).toBe('00:00:00')
   })
 })
+
+import 'fake-indexeddb/auto'
+import { beforeEach } from 'vitest'
+import { clearAll, db, saveProfile, saveTask, toggleTask } from '../../data/store'
+import { reconcileReminders } from './index'
+
+beforeEach(async () => { await clearAll() })
+describe('reminder reconciliation', () => {
+  it('delivers a current countdown snooze once and preserves profile isolation', async () => {
+    const a = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
+    const b = await saveProfile({ name: 'B', birthDate: '2000-01-01', lifespan: 90 })
+    const now = new Date(2026, 0, 2, 0, 1).getTime()
+    const record = { id: `${a.id}:countdown:run`, profileId: a.id, kind: 'countdown' as const, sourceId: 'run', date: '2026-01-01', scheduledTime: null, deliveredAt: now - 400000, dismissed: false, snoozeUntil: now - 1, snoozeCycle: 1, deliveredCycle: 0 }
+    const other = { ...record, id: `${b.id}:countdown:run`, profileId: b.id }
+    await db.reminders.bulkPut([record, other])
+    expect(await reconcileReminders(a.id, now, true, 'run', 'Finished')).toEqual(['Finished'])
+    expect(await reconcileReminders(a.id, now + 1000, true, 'run', 'Finished')).toEqual([])
+    expect((await db.reminders.get(record.id))?.deliveredCycle).toBe(1)
+    expect(await db.reminders.get(other.id)).toEqual(other)
+  })
+  it('retains a delivered task alert across midnight until completed', async () => {
+    const profile = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
+    const task = await saveTask({ profileId: profile.id, title: 'Evening', date: '2026-01-01', time: '23:59', groupId: null, parentId: null, completed: false, reminder: true })
+    const before = new Date(2026, 0, 1, 23, 59, 30).getTime()
+    const after = new Date(2026, 0, 2, 0, 1).getTime()
+    expect(await reconcileReminders(profile.id, before, false, '', 'Finished')).toEqual(['Evening'])
+    expect(await reconcileReminders(profile.id, after, false, '', 'Finished')).toEqual([])
+    const record = (await db.reminders.where('profileId').equals(profile.id).toArray())[0]
+    expect(record).toMatchObject({ sourceId: task.id, dismissed: false, deliveredCycle: 0 })
+    await toggleTask(profile.id, task.id, true)
+    await reconcileReminders(profile.id, after, false, '', 'Finished')
+    expect(await db.reminders.get(record.id)).toBeUndefined()
+  })
+})
