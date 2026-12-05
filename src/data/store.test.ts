@@ -144,3 +144,21 @@ describe('independently scheduled routine trees', () => {
     expect(await getDayEntries(other.id, '2024-03-21')).toEqual([])
   })
 })
+
+describe('repeat at the calendar horizon', () => {
+  it('only previews and persists canonical dates and exports a valid backup', async () => {
+    const { repeatDates, repeatTask } = await import('./store')
+    const weekdays = [0, 1, 2, 3, 4, 5, 6]
+    const p = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
+    const source = await saveTask({ profileId: p.id, title: 'Boundary', date: '9999-12-30', time: null, groupId: null, parentId: null, completed: false, reminder: false })
+    expect(repeatDates(source.date, weekdays, 52)).toEqual(['9999-12-31'])
+    expect((await repeatTask(p.id, source.id, weekdays, 52)).map(t => t.date)).toEqual(['9999-12-31'])
+    const end = await saveTask({ profileId: p.id, title: 'End', date: '9999-12-31', time: null, groupId: null, parentId: null, completed: false, reminder: false })
+    expect(repeatDates(end.date, weekdays, 1)).toEqual([])
+    expect(await repeatTask(p.id, end.id, weekdays, 1)).toEqual([])
+    const backup = await exportBackup()
+    expect(validateBackup(backup)).toEqual(backup)
+    await restoreBackup(backup)
+    expect(await db.tasks.count()).toBe(3)
+  })
+})

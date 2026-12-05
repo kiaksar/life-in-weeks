@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearAll, db, saveProfile, saveProfileSettings, saveSettings, saveTask, saveRoutine, saveGroup, getDayEntries } from '../../data/store'
 import { AgendaDayPage, AgendaWeekPage } from './index'
+import { weekday } from '../../domain/calendar'
 
 beforeEach(async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -133,4 +134,34 @@ it('repeats a grouped nested Wednesday task on Thursday with independent incompl
   expect((await getDayEntries(profile.id, '2026-04-16'))).toHaveLength(1)
   view.rerender(<MemoryRouter><AgendaDayPage date="2026-04-16" /></MemoryRouter>)
   expect(await screen.findByRole('checkbox', { name: 'Done Read' })).toBeVisible()
+})
+
+
+it.each(['task', 'routine'] as const)('preserves an early Gregorian date when editing a %s in Jalali mode', async kind => {
+  const profile = await saveProfile({ name: 'Test', birthDate: '2000-01-01', lifespan: 90 })
+  await saveSettings({ activeProfileId: profile.id })
+  await saveProfileSettings(profile.id, { language: 'en', calendar: 'jalali' })
+  const date = '0042-02-01'
+  const item = kind === 'task'
+    ? await saveTask({ profileId: profile.id, title: 'Early task', date, time: null, groupId: null, parentId: null, completed: false, reminder: false })
+    : await saveRoutine({ profileId: profile.id, title: 'Early routine', startDate: date, weekdays: [weekday(date)], time: null, reminder: false })
+  render(<MemoryRouter><AgendaDayPage date={date} /></MemoryRouter>)
+  fireEvent.click((await screen.findAllByRole('button', { name: kind === 'task' ? 'Edit task Early task' : 'Edit routine Early routine' }))[0])
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByLabelText('Date (Gregorian)')).toHaveValue('42/2/1')
+  fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Updated' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const saved = kind === 'task' ? await db.tasks.get(item.id) : await db.routines.get(item.id)
+  expect(saved).toMatchObject(kind === 'task' ? { title: 'Updated', date } : { title: 'Updated', startDate: date })
+})
+
+it('keeps ordinary dates in the selected Jalali calendar', async () => {
+  const profile = await saveProfile({ name: 'Test', birthDate: '2000-01-01', lifespan: 90 })
+  await saveSettings({ activeProfileId: profile.id })
+  await saveProfileSettings(profile.id, { language: 'en', calendar: 'jalali' })
+  await saveTask({ profileId: profile.id, title: 'Modern', date: '2024-03-20', time: null, groupId: null, parentId: null, completed: false, reminder: false })
+  render(<MemoryRouter><AgendaDayPage date="2024-03-20" /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit task Modern' }))
+  expect(within(screen.getByRole('dialog')).getByLabelText('Date')).toHaveValue('1403/1/1')
 })

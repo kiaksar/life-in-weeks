@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, completedAge, dateParts, daysBetween, formatDate, lifeMonthDates, lifePosition, lifeStats, parseDateInput, validISO } from './calendar'
+import { addDays, completedAge, dateParts, daysBetween, formatDate, lifeMonthDates, lifePosition, lifeStats, parseDateInput, resolveDateInputCalendar, validISO } from './calendar'
 
 describe('civil calendar', () => {
   it('maps birth-anchored boundaries and horizon', () => {
@@ -33,4 +33,15 @@ it('handles early and out-of-range calendar dates safely', () => {
   expect(validISO('0000-01-01')).toBe(false)
   expect(parseDateInput('0000-01-01', 'gregorian')).toBeNull()
   expect(parseDateInput('9999/01/01', 'jalali')).toBeNull()
+})
+
+it('round trips editable dates using the displayed fallback calendar', () => {
+  for (const iso of ['0042-02-01', '2024-03-20', '9999-12-31']) {
+    const calendar = resolveDateInputCalendar(iso, 'jalali')
+    const { year, month, day } = dateParts(iso, calendar)
+    expect(parseDateInput(`${year}/${month}/${day}`, calendar)).toBe(iso)
+  }
+  expect(resolveDateInputCalendar('0042-02-01', 'jalali')).toBe('gregorian')
+  expect(resolveDateInputCalendar('2024-03-20', 'jalali')).toBe('jalali')
+  expect(resolveDateInputCalendar('2024-03-20', 'gregorian')).toBe('gregorian')
 })

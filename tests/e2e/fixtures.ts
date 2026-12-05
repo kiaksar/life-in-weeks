@@ -7,23 +7,11 @@ export const FIXED_NOW = new Date('2026-04-15T09:00:00.000Z')
 
 export const test = base.extend<{ cleanApp: Page }>({
   cleanApp: async ({ page }, use) => {
+    // Playwright creates a fresh browser context for each test, so its storage
+    // is already isolated. Avoid deleting IndexedDB after the app has opened it.
     await page.clock.install({ time: FIXED_NOW })
     await page.goto('/')
-    await page.evaluate(async () => {
-      localStorage.clear()
-      sessionStorage.clear()
-      if (indexedDB.databases) {
-        for (const db of await indexedDB.databases()) {
-          if (db.name) await new Promise<void>((resolve, reject) => {
-            const request = indexedDB.deleteDatabase(db.name!)
-            request.onsuccess = () => resolve()
-            request.onerror = () => reject(request.error)
-            request.onblocked = () => resolve()
-          })
-        }
-      }
-    })
-    await page.reload()
+    await expect(page.getByRole('heading', { name: 'نام و تصویر پروفایل' })).toBeVisible()
     await use(page)
   },
 })
@@ -49,6 +37,9 @@ export async function createProfile(page: Page, name = 'آرمان') {
   await expect(page.getByRole('textbox', { name: 'طول عمر (سال)' })).toHaveValue('90')
   await page.getByRole('button', { name: 'ساخت پروفایل' }).click()
   await expect(page).toHaveURL('/')
+  // The URL changes during onComplete; wait until the profile subscription has
+  // activated it and the protected grid is rendered before navigating onward.
+  await expect(page.getByRole('heading', { name: 'هفته‌های زندگی' })).toBeVisible()
 }
 
 export async function goToFirstLifeDay(page: Page) {

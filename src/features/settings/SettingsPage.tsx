@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { clearAll, db, defaultSettings, deleteProfile, exportBackup, getProfileSettings, getSettings, restoreBackup, saveProfile, saveProfileSettings, saveSettings, subscribeData, validateBackup, type Backup, type Profile, type Settings } from '../../data/store'
 import { Button, Input, Modal, setTheme } from '../../ui'
 import { numberText } from '../../i18n'
-import { dateParts, parseDateInput, todayISO } from '../../domain/calendar'
+import { dateParts, parseDateInput, resolveDateInputCalendar, todayISO, type Calendar } from '../../domain/calendar'
 import styles from './SettingsPage.module.css'
 
 const words = {
@@ -18,6 +18,7 @@ export function SettingsPage() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [edit, setEdit] = useState<Profile | null>(null)
   const [birthInput, setBirthInput] = useState('')
+  const [birthCalendar, setBirthCalendar] = useState<Calendar>('jalali')
   const [birthError, setBirthError] = useState('')
   const [deleting, setDeleting] = useState<Profile | null>(null)
   const [reset, setReset] = useState(false)
@@ -26,7 +27,12 @@ export function SettingsPage() {
   const [status, setStatus] = useState('')
   const t = words[settings.language]
   const active = profiles.find(p => p.id === settings.activeProfileId)
-  useEffect(() => subscribeData(async () => ({ settings: await getSettings(), profiles: await db.profiles.toArray() }), value => { setSettings(value.settings); setProfiles(value.profiles); setReady(true) }), [])
+  useEffect(() => subscribeData(async () => {
+    const base = await getSettings()
+    const scoped = base.activeProfileId ? await getProfileSettings(base.activeProfileId) : null
+    const profiles = await db.profiles.toArray()
+    return { settings: scoped ? { ...base, ...scoped, id: 'settings' as const } : base, profiles }
+  }, value => { setSettings(value.settings); setProfiles(value.profiles); setReady(true) }), [])
 
   async function preferences(patch: Partial<Settings>) {
     try {
@@ -45,7 +51,7 @@ export function SettingsPage() {
   async function saveEdit() {
     if (!edit) return
     if (!edit.name.trim() || !Number.isInteger(edit.lifespan) || edit.lifespan < 40 || edit.lifespan > 120) { setStatus(t.invalidProfile); return }
-    const birthDate = parseDateInput(birthInput, settings.calendar)
+    const birthDate = parseDateInput(birthInput, birthCalendar)
     if (!birthDate) { setBirthError(t.badDate); return }
     if (birthDate > todayISO()) { setBirthError(t.futureDate); return }
     setBirthError('')
@@ -88,10 +94,10 @@ export function SettingsPage() {
       <label>{t.calendar}<select value={settings.calendar} onChange={e => void preferences({ calendar: e.target.value as Settings['calendar'] })}><option value="jalali">{t.jalali}</option><option value="gregorian">{t.gregorian}</option></select></label>
       <label>{t.first}<select value={settings.firstWeekday} onChange={e => void preferences({ firstWeekday: Number(e.target.value) })}>{t.weekdays.map((day, i) => <option value={i} key={day}>{day}</option>)}</select></label>
     </div></section>
-    <section className={styles.card}><h2>{t.profiles}</h2><div className={styles.profiles}>{profiles.map(profile => <div className={styles.profile} key={profile.id}><label><input type="radio" name="active-profile" checked={profile.id === settings.activeProfileId} onChange={() => void switchProfile(profile.id)} /> {profile.name}{profile.id === settings.activeProfileId && ` (${t.active})`}</label><span className={styles.actions}><Button variant="secondary" onClick={() => { const parts = dateParts(profile.birthDate, settings.calendar); const format = new Intl.NumberFormat(settings.language === 'fa' ? 'fa-IR' : 'en-US', { useGrouping: false }); setBirthInput([parts.year, parts.month, parts.day].map(value => format.format(value)).join('/')); setBirthError(''); setStatus(''); setEdit(profile) }} aria-label={`${t.edit} ${profile.name}`}>{t.edit}</Button><Button variant="danger" onClick={() => setDeleting(profile)} aria-label={`${t.remove} ${profile.name}`}>{t.remove}</Button></span></div>)}</div><Button variant="secondary" onClick={() => navigate('/onboarding?new=1')}>{t.newProfile}</Button></section>
+    <section className={styles.card}><h2>{t.profiles}</h2><div className={styles.profiles}>{profiles.map(profile => <div className={styles.profile} key={profile.id}><label><input type="radio" name="active-profile" checked={profile.id === settings.activeProfileId} onChange={() => void switchProfile(profile.id)} /> {profile.name}{profile.id === settings.activeProfileId && ` (${t.active})`}</label><span className={styles.actions}><Button variant="secondary" onClick={() => { const calendar = resolveDateInputCalendar(profile.birthDate, settings.calendar); setBirthCalendar(calendar); const parts = dateParts(profile.birthDate, calendar); const format = new Intl.NumberFormat(settings.language === 'fa' ? 'fa-IR' : 'en-US', { useGrouping: false }); setBirthInput([parts.year, parts.month, parts.day].map(value => format.format(value)).join('/')); setBirthError(''); setStatus(''); setEdit(profile) }} aria-label={`${t.edit} ${profile.name}`}>{t.edit}</Button><Button variant="danger" onClick={() => setDeleting(profile)} aria-label={`${t.remove} ${profile.name}`}>{t.remove}</Button></span></div>)}</div><Button variant="secondary" onClick={() => navigate('/onboarding?new=1')}>{t.newProfile}</Button></section>
     <section className={styles.card}><h2>{t.backup}</h2><div className={styles.actions}><Button variant="secondary" onClick={() => void download()}>{t.export}</Button><label className={styles.file}>{t.import}<input type="file" accept="application/json,.json" aria-label={t.file} onChange={e => void chooseFile(e)} /></label></div></section>
     <section className={styles.card}><Button variant="danger" onClick={() => { setConfirmation(''); setReset(true) }}>{t.reset}</Button></section>
-    <Modal open={!!edit} onClose={() => setEdit(null)} title={`${t.edit} ${edit?.name ?? ''}`} closeLabel={t.close}>{edit && <div className={styles.modalFields}>{status && <p role="alert">{status}</p>}<Input label={t.name} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /><Input label={`${t.birth} (${settings.calendar === 'jalali' ? t.jalali : t.gregorian})`} hint={t.dateHint} error={birthError} value={birthInput} onChange={e => { setBirthInput(e.target.value); setBirthError('') }} /><Input label={t.avatar} value={edit.avatar ?? ''} onChange={e => setEdit({ ...edit, avatar: e.target.value })} /><Input label={t.lifespan} type="number" min="40" max="120" value={edit.lifespan} onChange={e => setEdit({ ...edit, lifespan: Number(e.target.value) })} />{original && edit.lifespan < original.lifespan && <p>{t.warning}: {t.years} {n(edit.lifespan + 1)}–{n(original.lifespan)}</p>}<div className={styles.actions}><Button onClick={() => void saveEdit()}>{t.save}</Button><Button variant="secondary" onClick={() => setEdit(null)}>{t.cancel}</Button></div></div>}</Modal>
+    <Modal open={!!edit} onClose={() => setEdit(null)} title={`${t.edit} ${edit?.name ?? ''}`} closeLabel={t.close}>{edit && <div className={styles.modalFields}>{status && <p role="alert">{status}</p>}<Input label={t.name} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /><Input label={`${t.birth} (${birthCalendar === 'jalali' ? t.jalali : t.gregorian})`} hint={t.dateHint} error={birthError} value={birthInput} onChange={e => { setBirthInput(e.target.value); setBirthError('') }} /><Input label={t.avatar} value={edit.avatar ?? ''} onChange={e => setEdit({ ...edit, avatar: e.target.value })} /><Input label={t.lifespan} type="number" min="40" max="120" value={edit.lifespan} onChange={e => setEdit({ ...edit, lifespan: Number(e.target.value) })} />{original && edit.lifespan < original.lifespan && <p>{t.warning}: {t.years} {n(edit.lifespan + 1)}–{n(original.lifespan)}</p>}<div className={styles.actions}><Button onClick={() => void saveEdit()}>{t.save}</Button><Button variant="secondary" onClick={() => setEdit(null)}>{t.cancel}</Button></div></div>}</Modal>
     <Modal open={!!deleting} onClose={() => setDeleting(null)} title={t.deleteTitle} closeLabel={t.close}><p>{deleting?.name}: {t.deleteScope}</p><div className={styles.actions}><Button variant="danger" onClick={() => void removeProfile()}>{t.confirmDelete}</Button><Button variant="secondary" onClick={() => setDeleting(null)}>{t.cancel}</Button></div></Modal>
     <Modal open={reset} onClose={() => setReset(false)} title={t.resetTitle} closeLabel={t.close}><p>{t.resetScope}</p><Input label={`${t.typeName}: ${active?.name ?? ''}`} value={confirmation} onChange={e => setConfirmation(e.target.value)} /><div className={styles.actions}><Button variant="danger" disabled={!active || confirmation !== active.name} onClick={() => void resetAll()}>{t.confirmReset}</Button><Button variant="secondary" onClick={() => setReset(false)}>{t.cancel}</Button></div></Modal>
     <Modal open={!!backup} onClose={() => setBackup(null)} title={t.preview} closeLabel={t.close}>{backup && <>{status && <p role="alert">{status}</p>}<p>{t.version}: {n(backup.version)}</p><p>{n(backup.profiles.length)} {t.countProfiles}: {backup.profiles.map(p => p.name).join('، ')}</p><p>{n(backup.tasks.length)} {t.tasks}، {n(backup.routines.length)} {t.routines}</p><p>{t.replace}</p><div className={styles.actions}><Button variant="danger" onClick={() => void restore()}>{t.confirmReplace}</Button><Button variant="secondary" onClick={() => setBackup(null)}>{t.cancel}</Button></div></>}</Modal>

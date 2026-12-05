@@ -48,10 +48,15 @@ export function lifeStats(birth: ISODate, today: ISODate, lifespan: number) {
   const elapsedWeeks = Math.max(0, Math.min(totalWeeks, Math.floor(day / 7)))
   return { age: completedAge(birth, today), totalWeeks, elapsedWeeks, remainingWeeks: totalWeeks - elapsedWeeks, currentWeek: day >= 0 && day < lifespan * 364 ? Math.floor(day / 7) : null }
 }
+/** Calendar used to populate and parse a date input, including unsupported Jalali dates. */
+export function resolveDateInputCalendar(date: ISODate, preferred: Calendar): Calendar {
+  const d = Temporal.PlainDate.from(date)
+  if (preferred === 'jalali') { try { toJalaali(d.year, d.month, d.day) } catch { return 'gregorian' } }
+  return preferred
+}
 export function formatDate(date: ISODate, calendar: Calendar = 'jalali', language: Language = 'fa', options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' }): string {
   const d = Temporal.PlainDate.from(date)
-  let displayCalendar = calendar
-  if (calendar === 'jalali') { try { toJalaali(d.year, d.month, d.day) } catch { displayCalendar = 'gregorian' } }
+  const displayCalendar = resolveDateInputCalendar(date, calendar)
   const instant = new Date(0)
   instant.setUTCFullYear(d.year, d.month - 1, d.day)
   instant.setUTCHours(12, 0, 0, 0)
@@ -59,7 +64,7 @@ export function formatDate(date: ISODate, calendar: Calendar = 'jalali', languag
 }
 export function dateParts(date: ISODate, calendar: Calendar) {
   const d = Temporal.PlainDate.from(date)
-  if (calendar === 'jalali') { try { const j = toJalaali(d.year, d.month, d.day); return { year: j.jy, month: j.jm, day: j.jd } } catch { /* Use Gregorian parts outside the supported Jalali range. */ } }
+  if (resolveDateInputCalendar(date, calendar) === 'jalali') { const j = toJalaali(d.year, d.month, d.day); return { year: j.jy, month: j.jm, day: j.jd } }
   return { year: d.year, month: d.month, day: d.day }
 }
 

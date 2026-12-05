@@ -31,6 +31,7 @@ function DateRoute({ week, language }: { week: boolean; language: Settings['lang
 export function App() {
   const [state, setState] = useState<State | null>(null)
   const [today, setToday] = useState(todayISO)
+  const [pendingProfileId, setPendingProfileId] = useState<string | null>(null)
   const navigate = useNavigate(), location = useLocation()
   useEffect(() => subscribeLocalDate(setToday), [])
   useEffect(() => subscribeData(async () => {
@@ -45,13 +46,19 @@ export function App() {
     document.documentElement.dir = state.settings.language === 'fa' ? 'rtl' : 'ltr'
     setTheme(state.settings.theme === 'device' ? 'system' : state.settings.theme)
   }, [state])
+  useEffect(() => {
+    if (pendingProfileId && state?.profile?.id === pendingProfileId) {
+      setPendingProfileId(null)
+      navigate('/', { replace: true })
+    }
+  }, [pendingProfileId, state, navigate])
   if (!state) return null
   const { profile, settings } = state
   const fa = settings.language === 'fa'
   const onboarding = location.pathname === '/onboarding'
   const creating = onboarding && new URLSearchParams(location.search).get('new') === '1'
   if (!profile && !onboarding) return <Navigate to="/onboarding" replace />
-  if (profile && onboarding && !creating) return <Navigate to="/" replace />
+  if (profile && onboarding && !creating && !pendingProfileId) return <Navigate to="/" replace />
   return <div className={styles.shell} dir={fa ? 'rtl' : 'ltr'} lang={settings.language}>
     <header className={styles.header}>
       <Link to="/" className={styles.brand}>{fa ? 'زندگی در هفته‌ها' : 'Life in Weeks'}</Link>
@@ -64,7 +71,7 @@ export function App() {
     </header>
     <main className={styles.main}>
       <Routes>
-        <Route path="/onboarding" element={<OnboardingPage settings={settings} onComplete={() => navigate('/', { replace: true })} onCancel={profile ? () => navigate('/settings') : undefined} />} />
+        <Route path="/onboarding" element={<OnboardingPage settings={settings} onComplete={saved => setPendingProfileId(saved.id)} onCancel={profile ? () => navigate('/settings') : undefined} />} />
         {profile && <>
           <Route path="/" element={<LifeGridPage profile={profile} settings={settings} onNavigate={navigate} />} />
           <Route path="/month/:year/:month" element={<MonthRoute profile={profile} language={settings.language} />} />

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearAll, db, getSettings, saveProfile, saveProfileSettings, saveSettings, saveTask, setPaint } from '../../data/store'
@@ -23,6 +23,7 @@ describe('settings', () => {
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
     const profile = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
     await saveSettings({ activeProfileId: profile.id, language: 'en', calendar: 'jalali' })
+    await saveProfileSettings(profile.id, { language: 'en', calendar: 'jalali' })
     await saveTask({ profileId: profile.id, title: 'Task', date: '2024-03-20', time: null, groupId: null, parentId: null, completed: false, reminder: false })
     await setPaint(profile.id, 12, '#123456')
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
@@ -40,10 +41,50 @@ describe('settings', () => {
     expect((await db.tasks.toArray())[0].date).toBe('2024-03-20')
     expect((await db.paint.toArray())[0].week).toBe(12)
   })
+  it('preserves an early Gregorian birth date when editing a name with Jalali preferred', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+    const profile = await saveProfile({ name: 'Early', birthDate: '0042-02-01', lifespan: 90 })
+    await saveSettings({ activeProfileId: profile.id, language: 'en', calendar: 'jalali' })
+    await saveProfileSettings(profile.id, { language: 'en', calendar: 'jalali' })
+    await saveTask({ profileId: profile.id, title: 'Task', date: '2024-03-20', time: null, groupId: null, parentId: null, completed: false, reminder: false })
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Early' }))
+    expect(screen.getByLabelText('Birth date (Gregorian)')).toHaveValue('42/2/1')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Updated' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect((await db.profiles.get(profile.id))?.name).toBe('Updated'))
+    expect((await db.profiles.get(profile.id))?.birthDate).toBe('0042-02-01')
+    expect((await db.tasks.toArray())[0].date).toBe('2024-03-20')
+    expect((await getSettings()).calendar).toBe('jalali')
+  })
+  it('shows a new profile defaults and restores the previous profile preferences', async () => {
+    const a = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
+    const prefs = { language: 'en' as const, calendar: 'gregorian' as const, firstWeekday: 1, theme: 'dark' as const, pastColor: '#123456' }
+    await saveProfileSettings(a.id, prefs)
+    await saveSettings({ ...prefs, activeProfileId: a.id })
+    render(<MemoryRouter initialEntries={['/settings']}><App /></MemoryRouter>)
+    expect(await screen.findByLabelText('Language')).toHaveValue('en')
+    const b = await saveProfile({ name: 'B', birthDate: '2000-01-01', lifespan: 90 })
+    await act(async () => { await saveSettings({ activeProfileId: b.id }) })
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('lang', 'fa'))
+    expect(await screen.findByLabelText('زبان')).toHaveValue('fa')
+    expect(screen.getByLabelText('تقویم')).toHaveValue('jalali')
+    expect(screen.getByLabelText('اول هفته')).toHaveValue('6')
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+    fireEvent.click(screen.getByRole('radio', { name: 'A' }))
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('lang', 'en'))
+    expect(await screen.findByLabelText('Language')).toHaveValue('en')
+    expect(screen.getByLabelText('Calendar')).toHaveValue('gregorian')
+    expect(screen.getByLabelText('First weekday')).toHaveValue('1')
+    expect(screen.getByLabelText('Appearance', { selector: 'select' })).toHaveValue('dark')
+    expect(screen.getByLabelText('Past weeks color')).toHaveValue('#123456')
+  })
   it('switches profiles and restores their independent preferences', async () => {
     const a = await saveProfile({ name: 'A', birthDate: '2000-01-01', lifespan: 90 })
     const b = await saveProfile({ name: 'B', birthDate: '2000-01-01', lifespan: 90 })
     await saveSettings({ activeProfileId: a.id, language: 'en', calendar: 'jalali' })
+    await saveProfileSettings(a.id, { language: 'en', calendar: 'jalali' })
     await saveProfileSettings(b.id, { language: 'fa', calendar: 'gregorian', firstWeekday: 1 })
     render(<MemoryRouter><SettingsPage /></MemoryRouter>)
     await screen.findByText('Profiles')
