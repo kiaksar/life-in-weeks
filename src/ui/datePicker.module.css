@@ -1,0 +1,42 @@
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+}
+.trigger {
+  aspect-ratio: 1;
+  align-self: start;
+  margin-block-start: 1.55rem;
+  padding-inline: var(--space-3);
+}
+.calendar { inline-size: min(22rem, 100%); margin-inline: auto; }
+.navigation, .period { display: flex; align-items: center; gap: var(--space-1); }
+.navigation { justify-content: space-between; margin-block-end: var(--space-3); }
+.navigation > button { padding-inline: var(--space-2); }
+.period { min-inline-size: 0; }
+.period > * {
+  min-inline-size: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.period input { inline-size: 4.25rem; text-align: center; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
+.weekday { text-align: center; font-size: .75rem; color: var(--color-muted); }
+.day {
+  min-block-size: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.day[aria-current='date'] { border-color: var(--color-accent); }
+.day:not(:disabled):hover { background: var(--color-accent-soft); }
+.day[aria-pressed='true'], .day[aria-pressed='true']:not(:disabled):hover { background: var(--color-accent); color: var(--color-on-accent); }
+.day:disabled { opacity: .4; cursor: default; }
+.srOnly { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

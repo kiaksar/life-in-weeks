@@ -42,7 +42,12 @@ function Overlay({ open, onClose, title, closeLabel, children, drawer = false }:
   }, [open])
   if (typeof document === 'undefined') return null
   return createPortal(<dialog ref={dialogRef} className={`${styles.dialog} ${drawer ? styles.drawer : ''}`} aria-labelledby={titleId}
-    onCancel={(event) => { event.preventDefault(); closeRef.current() }}>
+    onCancel={(event) => {
+      event.preventDefault()
+      // A child dialog can be portaled outside its parent and still bubble in React.
+      event.stopPropagation()
+      closeRef.current()
+    }}>
     <div className={styles.dialogHeader}><h2 id={titleId}>{title}</h2><Button variant="ghost" onClick={onClose} aria-label={closeLabel}>×</Button></div>
     <div className={styles.dialogBody}>{children}</div>
   </dialog>, document.body)
